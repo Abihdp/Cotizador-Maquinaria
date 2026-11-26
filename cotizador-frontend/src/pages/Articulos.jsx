@@ -52,7 +52,7 @@ export default function Articulos() {
   // Importación en pasos
   const [importFile, setImportFile]     = useState(null)
   const [importMeta, setImportMeta]     = useState(null)   // { sheets: [{name,index,rowCount}] }
-  const [importConfig, setImportConfig] = useState({ sheetIndex: 0, startRow: 2, endRow: '' })
+  const [importConfig, setImportConfig] = useState({ sheetIndex: 0, startRow: 2, endRow: '', soloExistentes: false })
   const [importStep, setImportStep]     = useState(null)   // null | 'config' | 'preview'
   const [previewData, setPreviewData]   = useState(null)
   const [previewing, setPreviewing]     = useState(false)
@@ -201,7 +201,7 @@ export default function Articulos() {
       toast.dismiss(t)
       setImportFile(file)
       setImportMeta(meta)
-      setImportConfig({ sheetIndex: 0, startRow: 2, endRow: '' })
+      setImportConfig(c => ({ sheetIndex: 0, startRow: 2, endRow: '', soloExistentes: c.soloExistentes || false }))
       setPreviewData(null)
       setImportStep('config')
     } catch (e) {
@@ -229,9 +229,9 @@ export default function Articulos() {
     setImporting(true)
     const t = toast.loading('Importando...')
     try {
-      const { added, updated, errors } = await articulosApi.import(importFile, importConfig)
+      const { added, updated, omitidos, errors } = await articulosApi.import(importFile, importConfig)
       toast.dismiss(t)
-      toast.success(`${added} nuevos, ${updated} actualizados`)
+      toast.success(`${added} nuevos, ${updated} actualizados${omitidos ? `, ${omitidos} sin coincidencia (no se crearon)` : ''}`)
       if (errors?.length) toast.error(errors.join('\n'), { duration: 5000 })
       resetImport()
       load()
@@ -608,6 +608,17 @@ export default function Articulos() {
                   </div>
                 </div>
 
+                <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, cursor: 'pointer', margin: '4px 0 10px' }}>
+                  <input type="checkbox" checked={importConfig.soloExistentes}
+                    onChange={e => setImportConfig(c => ({ ...c, soloExistentes: e.target.checked }))} style={{ marginTop: 3 }} />
+                  <span>
+                    Solo actualizar artículos que ya existen (no crear nuevos)
+                    <span style={{ display: 'block', fontSize: 11, color: 'var(--muted)' }}>
+                      Útil para listas de precios de proveedores: las filas que no coinciden por código o nombre se ignoran.
+                    </span>
+                  </span>
+                </label>
+
                 <div className="form-actions">
                   <button className="btn" onClick={resetImport}>Cancelar</button>
                   <button className="btn solid" onClick={verPreview} disabled={previewing}>
@@ -714,6 +725,16 @@ export default function Articulos() {
                         </tbody>
                       </table>
                     </div>
+                  )}
+                  {previewData.omitidos?.length > 0 && (
+                    <details style={{ marginBottom: 12, fontSize: 12 }}>
+                      <summary style={{ cursor: 'pointer', color: 'var(--muted)' }}>
+                        {previewData.omitidos.length} fila{previewData.omitidos.length !== 1 ? 's' : ''} sin coincidencia — no se van a crear
+                      </summary>
+                      <div style={{ maxHeight: 160, overflowY: 'auto', padding: '6px 10px', color: 'var(--muted)' }}>
+                        {previewData.omitidos.map((n, i) => <div key={i}>• {n}</div>)}
+                      </div>
+                    </details>
                   )}
                   {previewData.nuevos?.length === 0 && previewData.actualizados?.length === 0 && previewData.errores?.length === 0 && (
                     <div style={{ textAlign: 'center', color: 'var(--muted)', padding: 24, fontSize: 13 }}>El archivo no contiene artículos válidos para importar con la configuración actual.</div>

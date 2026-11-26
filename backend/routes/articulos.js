@@ -39,8 +39,24 @@ async function buscarExistente(f) {
     const a = await Articulo.findOne({ codigo: f.codigo })
     if (a) return a
   }
-  if (f.nombre) return Articulo.findOne({ nombre: f.nombre })
+  if (f.nombre) {
+    const exacto = await Articulo.findOne({ nombre: f.nombre })
+    if (exacto) return exacto
+    // Mismo nombre ignorando mayúsculas y espacios de más
+    const patron = String(f.nombre).trim().split(/\s+/).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')
+    if (patron) return Articulo.findOne({ nombre: { $regex: `^\\s*${patron}\\s*$`, $options: 'i' } })
+  }
   return null
+}
+
+// Al actualizar un artículo que ya existe, las celdas vacías del Excel no borran
+// lo que ya tenía cargado (código, categoría, notas, unidad).
+function sinVacios(f, existe) {
+  const { unidadVacia, ...datos } = f
+  if (!existe) return datos
+  for (const k of ['codigo', 'codigoSistema', 'categoria', 'notas']) if (datos[k] === '') delete datos[k]
+  if (unidadVacia && datos.precioBarra == null) delete datos.unidad
+  return datos
 }
 
 const parseNum = (v) => (v === undefined || v === null || v === '') ? null : parseFloat(String(v).replace(',', '.'))
@@ -171,6 +187,7 @@ function parseExcelBuffer(buffer, opts = {}) {
       notas:     notas     ? String(notas).trim()     : '',
       precioBarra: porBarra ? precioBarra : null,
       largoBarra:  largoBarra || 6,
+      unidadVacia: !unidad || String(unidad).trim() === '',
     }))
   }
 
@@ -241,23 +258,26 @@ router.post('/import/preview', upload.single('file'), async (req, res) => {
     const opts = { sheetIndex: req.body.sheetIndex, startRow: req.body.startRow, endRow: req.body.endRow }
     const { filas, errores, advertencias, total } = parseExcelBuffer(req.file.buffer, opts)
 
-    const nuevos = [], actualizados = []
+    const soloExistentes = req.body.soloExistentes === 'true'
+    const nuevos = [], actualizados = [], omitidos = []
 
     for (const f of filas) {
       const existing = await buscarExistente(f)
       if (existing) {
-        const { soloPrecio, excelRow, ...datos } = f
-        if (!datos.codigoSistema) delete datos.codigoSistema
+        const { soloPrecio, excelRow, ...resto } = f
+        const datos = sinVacios(resto, true)
         const cambios = calcDiff(existing, datos)
         actualizados.push({ ...datos, nombre: existing.nombre, codigo: existing.codigo, codigoSistema: existing.codigoSistema, cambios, _id: existing._id })
       } else if (f.soloPrecio) {
         errores.push(`Fila ${f.excelRow}: no hay ningún artículo con código ${f.codigoSistema ? `de sistema "${f.codigoSistema}"` : `interno "${f.codigo}"`}.`)
+      } else if (soloExistentes) {
+        omitidos.push(f.nombre)
       } else {
-        nuevos.push(f)
+        nuevos.push(sinVacios(f, false))
       }
     }
 
-    res.json({ nuevos, actualizados, errores, advertencias, total })
+    res.json({ nuevos, actualizados, omitidos, errores, advertencias, total })
   } catch (e) { res.status(500).json({ error: `Error al leer el archivo: ${e.message}` }) }
 })
 
@@ -266,6 +286,8 @@ router.post('/import/excel', upload.single('file'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ error: 'No se recibió ningún archivo.' })
 
+    const soloExistentes = req.body.soloExistentes === 'true'
+    let omitidos = 0
     const opts = { sheetIndex: req.body.sheetIndex, startRow: req.body.startRow, endRow: req.body.endRow }
     const { filas, errores, advertencias, total } = parseExcelBuffer(req.file.buffer, opts)
     let added = 0, updated = 0
@@ -273,15 +295,15 @@ router.post('/import/excel', upload.single('file'), async (req, res) => {
     const histEntries = []
 
     for (const f0 of filas) {
-      const { soloPrecio, excelRow, ...f } = f0
+      const { soloPrecio, excelRow, ...f1 } = f0
       try {
         const before = await buscarExistente(f0)
+        const f = sinVacios(f1, !!before)
+        if (!before && soloExistentes && !soloPrecio) { omitidos++; continue }
         if (!before && soloPrecio) {
           errores.push(`Fila ${excelRow}: no hay ningún artículo con código ${f.codigoSistema ? `de sistema "${f.codigoSistema}"` : `interno "${f.codigo}"`}.`)
           continue
         }
-        // Un Excel sin la columna "Código sistema" no borra el código que ya tenía el artículo
-        if (!f.codigoSistema) delete f.codigoSistema
         if (soloPrecio) {
           // Solo precio: no se tocan nombre, códigos ni el resto de los datos
           delete f.nombre; delete f.codigo; delete f.codigoSistema
@@ -298,13 +320,13 @@ router.post('/import/excel', upload.single('file'), async (req, res) => {
           snapshotMaquinasDeArticulo(before._id, 'Importación de precios')
         esNuevo ? added++ : updated++
       } catch (dbErr) {
-        errores.push(`"${f.nombre || f.codigoSistema || f.codigo}": error al guardar — ${dbErr.message}`)
+        errores.push(`"${f1.nombre || f1.codigoSistema || f1.codigo}": error al guardar — ${dbErr.message}`)
       }
     }
 
     if (histEntries.length) await ArticuloHistorial.insertMany(histEntries)
 
-    res.json({ added, updated, errors: errores, warnings: advertencias, total, sessionId })
+    res.json({ added, updated, omitidos, errors: errores, warnings: advertencias, total, sessionId })
   } catch (e) { res.status(500).json({ error: `Error al leer el archivo: ${e.message}` }) }
 })
 
