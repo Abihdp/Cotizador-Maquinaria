@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { Plus, Pencil, Trash2, Eye, Search, X, ChevronDown, Package, Upload, RefreshCw, ShoppingCart, BarChart2, FileText } from 'lucide-react'
+import { Plus, Pencil, Trash2, Eye, Search, X, ChevronDown, Package, Upload, RefreshCw, ShoppingCart, BarChart2, FileText, FileSpreadsheet } from 'lucide-react'
 import * as XLSX from 'xlsx'
 import toast from 'react-hot-toast'
 import { articulosApi, maquinasApi, configApi } from '../lib/api.js'
@@ -10,6 +10,7 @@ import ModalRecotizacion from '../components/ModalRecotizacion.jsx'
 import ModalListaMateriales from '../components/ModalListaMateriales.jsx'
 import ModalVariacion from '../components/ModalVariacion.jsx'
 import ModalCotizacion from '../components/ModalCotizacion.jsx'
+import { exportarDetalleMaquina } from '../lib/exportarDetalle.js'
 
 const DRAFT_KEY        = 'maquina_nueva_draft'
 const CATEGORIAS_MAQ   = ['Lingotera', 'Fuerza', 'Bancos']
@@ -444,6 +445,7 @@ export default function Maquinas() {
                   <button className="btn sm" onClick={()=>openDetail(m)}><Eye size={12}/> Ver</button>
                   <button className="btn sm" onClick={()=>openEdit(m)}><Pencil size={12}/> Editar</button>
                   <button className="btn sm" onClick={()=>setModalCotiz(m)} title="Exportar cotización PDF"><FileText size={12}/></button>
+                  <button className="btn sm" onClick={()=>exportarDetalleMaquina(m, cfg)} title="Exportar detalle de costos (Excel)"><FileSpreadsheet size={12}/></button>
                   <button className="btn sm" onClick={()=>setModalVar(m._id)} title="Análisis de variación"><BarChart2 size={12}/></button>
                   <button className="btn sm danger" onClick={()=>remove(m._id)}><Trash2 size={12}/></button>
                 </div></td>
@@ -772,6 +774,7 @@ export default function Maquinas() {
 
               {detail.notas && <p style={{marginTop:12,fontSize:13,color:'var(--muted)'}}>Notas: {detail.notas}</p>}
               <div className="form-actions">
+                <button className="btn" onClick={()=>exportarDetalleMaquina(detail, cfg)}><FileSpreadsheet size={13}/> Exportar detalle</button>
                 <button className="btn" onClick={()=>{setModal(false);openEdit(detail)}}><Pencil size={13}/> Editar</button>
                 <button className="btn solid" onClick={()=>setModal(false)}>Cerrar</button>
               </div>
