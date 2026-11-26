@@ -445,7 +445,7 @@ export default function Maquinas() {
                   <button className="btn sm" onClick={()=>openDetail(m)}><Eye size={12}/> Ver</button>
                   <button className="btn sm" onClick={()=>openEdit(m)}><Pencil size={12}/> Editar</button>
                   <button className="btn sm" onClick={()=>setModalCotiz(m)} title="Exportar cotización PDF"><FileText size={12}/></button>
-                  <button className="btn sm" onClick={()=>exportarDetalleMaquina(m, cfg)} title="Exportar detalle de costos (Excel)"><FileSpreadsheet size={12}/></button>
+                  <button className="btn sm" onClick={()=>exportarDetalleMaquina(m, cfg).catch(()=>toast.error('No se pudo exportar el detalle'))} title="Exportar detalle de costos (Excel)"><FileSpreadsheet size={12}/></button>
                   <button className="btn sm" onClick={()=>setModalVar(m._id)} title="Análisis de variación"><BarChart2 size={12}/></button>
                   <button className="btn sm danger" onClick={()=>remove(m._id)}><Trash2 size={12}/></button>
                 </div></td>
@@ -774,7 +774,7 @@ export default function Maquinas() {
 
               {detail.notas && <p style={{marginTop:12,fontSize:13,color:'var(--muted)'}}>Notas: {detail.notas}</p>}
               <div className="form-actions">
-                <button className="btn" onClick={()=>exportarDetalleMaquina(detail, cfg)}><FileSpreadsheet size={13}/> Exportar detalle</button>
+                <button className="btn" onClick={()=>exportarDetalleMaquina(detail, cfg).catch(()=>toast.error('No se pudo exportar el detalle'))}><FileSpreadsheet size={13}/> Exportar detalle</button>
                 <button className="btn" onClick={()=>{setModal(false);openEdit(detail)}}><Pencil size={13}/> Editar</button>
                 <button className="btn solid" onClick={()=>setModal(false)}>Cerrar</button>
               </div>
